@@ -1,1 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Calculator" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <title>Calculator</title>
+</head>
+<body>
+  <main class="app" aria-label="Calculator">
+    <header class="display-container">
+      <div class="history-wrapper" id="historyWrapper">
+        <div class="history-text" id="historyText"></div>
+      </div>
+      <div class="display-text" id="displayText">0</div>
+    </header>
 
+    <section class="keypad" aria-label="Calculator keypad">
+      <div class="row">
+        <button type="button" class="btn btn-utility" data-action="delete" aria-label="Delete">⌫</button>
+        <button type="button" class="btn btn-utility" data-action="clear" aria-label="All Clear">AC</button>
+        <button type="button" class="btn btn-utility" data-action="percent" aria-label="Percent">%</button>
+        <button type="button" class="btn btn-operator" data-operator="÷" aria-label="Divide">÷</button>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn" data-number="7">7</button>
+        <button type="button" class="btn" data-number="8">8</button>
+        <button type="button" class="btn" data-number="9">9</button>
+        <button type="button" class="btn btn-operator" data-operator="×" aria-label="Multiply">×</button>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn" data-number="4">4</button>
+        <button type="button" class="btn" data-number="5">5</button>
+        <button type="button" class="btn" data-number="6">6</button>
+        <button type="button" class="btn btn-operator" data-operator="-" aria-label="Subtract">−</button>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn" data-number="1">1</button>
+        <button type="button" class="btn" data-number="2">2</button>
+        <button type="button" class="btn" data-number="3">3</button>
+        <button type="button" class="btn btn-operator" data-operator="+" aria-label="Add">+</button>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn btn-wide" data-number="0">0</button>
+        <button type="button" class="btn" data-action="decimal" aria-label="Decimal">.</button>
+        <button type="button" class="btn btn-operator" data-action="equals" aria-label="Equals">=</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
