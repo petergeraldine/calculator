@@ -338,3 +338,4 @@ if ("serviceWorker" in navigator) {
 
 handleAppLaunchOrResume(false);
 render();
+
