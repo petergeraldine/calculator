@@ -1,7 +1,7 @@
 const IDLE_LIMIT = 15 * 60 * 1000; // 15 minutes
 const CHECK_INTERVAL = 10 * 1000; // Check every 10s while app is open
 const LAST_ACTIVE_KEY = "lastAC";
-const TRICK_STATE_KEY = "calcTrickStateV1";
+const READY_SEED_KEY = "readySeed";
 
 function getTodayForcedResult() {
   const today = new Date();
@@ -21,8 +21,7 @@ let display = "0";
 let expression = "";
 let justEvaluated = false;
 let dateUsed = false;
-let trickArmed = false;
-let readySeed = null;
+let trickReady = false;
 let wasHidden = false;
 
 const displayEl = document.getElementById("displayText");
@@ -53,53 +52,40 @@ function markActivity() {
   }
 }
 
-function loadTrickState() {
+function saveReadySeed(seed) {
   try {
-    const raw = localStorage.getItem(TRICK_STATE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (seed) {
+      localStorage.setItem(READY_SEED_KEY, seed);
+    } else {
+      localStorage.removeItem(READY_SEED_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getSavedReadySeed() {
+  try {
+    return localStorage.getItem(READY_SEED_KEY);
   } catch {
     return null;
   }
 }
 
-function saveTrickState() {
-  try {
-    localStorage.setItem(
-      TRICK_STATE_KEY,
-      JSON.stringify({
-        armed: trickArmed,
-        seed: readySeed,
-        dateUsed,
-      })
-    );
-  } catch {
-    // Ignore storage errors during performance
-  }
-}
-
-function armReadyDisplay(updateTimestamp = false, reuseExistingSeed = false) {
+function armReadyDisplay(updateTimestamp = true, reuseSeed = false) {
   dateUsed = false;
-  trickArmed = true;
+  trickReady = true;
   expression = "";
   justEvaluated = false;
 
-  if (!reuseExistingSeed || !readySeed) {
-    readySeed = getRandomFourDigit();
-  }
-
-  display = readySeed;
-  saveTrickState();
+  const seed = (reuseSeed && getSavedReadySeed()) || getRandomFourDigit();
+  saveReadySeed(seed);
+  display = seed;
 
   if (updateTimestamp) {
     markActivity();
   }
   render();
-}
-
-function disarmTrickDisplay() {
-  trickArmed = false;
-  readySeed = null;
-  saveTrickState();
 }
 
 function checkIdleWhileOpen() {
@@ -112,20 +98,12 @@ function checkIdleWhileOpen() {
   }
 
   const diff = Date.now() - parseInt(last, 10);
-  if (diff >= IDLE_LIMIT && !trickArmed) {
-    // Do not overwrite lastAC here so closing/reopening still respects the idle window
+  if (diff >= IDLE_LIMIT && !trickReady) {
     armReadyDisplay(false, false);
   }
 }
 
 function handleAppLaunchOrResume(isResumingFromBackground = false) {
-  const saved = loadTrickState();
-  if (saved) {
-    trickArmed = Boolean(saved.armed);
-    readySeed = typeof saved.seed === "string" ? saved.seed : null;
-    dateUsed = Boolean(saved.dateUsed);
-  }
-
   const last = getLastActive();
 
   if (!last) {
@@ -136,12 +114,16 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
   const diff = Date.now() - parseInt(last, 10);
 
   if (diff >= IDLE_LIMIT) {
+    // Ready after 15+ mins closed; keep timestamp untouched until user interacts
     armReadyDisplay(false, false);
   } else if (isResumingFromBackground && dateUsed) {
     armReadyDisplay(false, false);
-  } else if (trickArmed && readySeed && expression === "" && !justEvaluated) {
-    // Keep the 4-digit ready indicator visible across close/reopen until reset or used
-    display = readySeed;
+  } else if (!isResumingFromBackground && getSavedReadySeed() && !dateUsed) {
+    // If a 4-digit ready seed was already armed and app was reopened quickly, keep showing it
+    trickReady = true;
+    expression = "";
+    justEvaluated = false;
+    display = getSavedReadySeed();
     render();
   }
 }
@@ -149,16 +131,12 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
 function handleNumber(num) {
   markActivity();
 
-  if (justEvaluated) {
+  if (justEvaluated || trickReady) {
     expression = "";
     display = String(num);
     justEvaluated = false;
-    render();
-    return;
-  }
-
-  if (trickArmed && expression === "" && display === readySeed) {
-    display = String(num);
+    trickReady = false;
+    saveReadySeed(null);
     render();
     return;
   }
@@ -170,16 +148,12 @@ function handleNumber(num) {
 function handleDecimal() {
   markActivity();
 
-  if (justEvaluated) {
+  if (justEvaluated || trickReady) {
     expression = "";
     display = "0.";
     justEvaluated = false;
-    render();
-    return;
-  }
-
-  if (trickArmed && expression === "" && display === readySeed) {
-    display = "0.";
+    trickReady = false;
+    saveReadySeed(null);
     render();
     return;
   }
@@ -192,6 +166,8 @@ function handleDecimal() {
 
 function handleDelete() {
   markActivity();
+  trickReady = false;
+  saveReadySeed(null);
 
   if (justEvaluated) return;
 
@@ -201,6 +177,8 @@ function handleDelete() {
 
 function handleOperator(op) {
   markActivity();
+  trickReady = false;
+  saveReadySeed(null);
 
   if (justEvaluated) {
     expression = `${display} ${op}`;
@@ -217,8 +195,9 @@ function handleOperator(op) {
 
 function handleClear() {
   markActivity();
+  trickReady = false;
+  saveReadySeed(null);
 
-  disarmTrickDisplay();
   display = "0";
   expression = "";
   justEvaluated = false;
@@ -227,6 +206,8 @@ function handleClear() {
 
 function handlePercent() {
   markActivity();
+  trickReady = false;
+  saveReadySeed(null);
 
   const val = parseFloat(display);
   if (!Number.isNaN(val)) {
@@ -271,9 +252,8 @@ function calculate() {
 
   if (!dateUsed && numberCount >= 5) {
     dateUsed = true;
-    trickArmed = false;
-    readySeed = null;
-    saveTrickState();
+    trickReady = false;
+    saveReadySeed(null);
     result = getTodayForcedResult();
   } else {
     result = evaluateMath(fullExp);
@@ -338,4 +318,3 @@ if ("serviceWorker" in navigator) {
 
 handleAppLaunchOrResume(false);
 render();
-
