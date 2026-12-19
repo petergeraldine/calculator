@@ -1,7 +1,9 @@
 const IDLE_LIMIT = 15 * 60 * 1000; // 15 minutes
 const CHECK_INTERVAL = 10 * 1000; // Check every 10s while app is open
 const LAST_ACTIVE_KEY = "lastAC";
-const READY_SEED_KEY = "readySeed";
+const READY_SEED_KEY = "armedSeed";
+const DATE_USED_KEY = "dateUsed";
+const REOPEN_ARM_KEY = "reopenArm";
 
 function getTodayForcedResult() {
   const today = new Date();
@@ -36,56 +38,75 @@ function render() {
   });
 }
 
-function getLastActive() {
+function readStorage(key) {
   try {
-    return localStorage.getItem(LAST_ACTIVE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function markActivity() {
+function writeStorage(key, value) {
   try {
-    localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
+    if (value === null || value === undefined) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, String(value));
+    }
   } catch {
     // Ignore storage errors during performance
   }
 }
 
-function saveReadySeed(seed) {
-  try {
-    if (seed) {
-      localStorage.setItem(READY_SEED_KEY, seed);
-    } else {
-      localStorage.removeItem(READY_SEED_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
+function getLastActive() {
+  return readStorage(LAST_ACTIVE_KEY);
 }
 
-function getSavedReadySeed() {
-  try {
-    return localStorage.getItem(READY_SEED_KEY);
-  } catch {
-    return null;
-  }
+function markActivity() {
+  writeStorage(LAST_ACTIVE_KEY, Date.now().toString());
 }
 
-function armReadyDisplay(updateTimestamp = true, reuseSeed = false) {
-  dateUsed = false;
+function setDateUsed(used) {
+  dateUsed = Boolean(used);
+  writeStorage(DATE_USED_KEY, dateUsed ? "1" : "0");
+}
+
+function getArmedSeed() {
+  return readStorage(READY_SEED_KEY);
+}
+
+function setArmedSeed(seed) {
+  writeStorage(READY_SEED_KEY, seed || null);
+}
+
+function setReopenArm(enabled) {
+  writeStorage(REOPEN_ARM_KEY, enabled ? "1" : "0");
+}
+
+function getReopenArm() {
+  return readStorage(REOPEN_ARM_KEY) === "1";
+}
+
+function armReadyDisplay(updateTimestamp = false, reuseSeed = false) {
+  setDateUsed(false);
+  setReopenArm(false);
   trickReady = true;
   expression = "";
   justEvaluated = false;
 
-  const seed = (reuseSeed && getSavedReadySeed()) || getRandomFourDigit();
-  saveReadySeed(seed);
+  const seed = (reuseSeed && getArmedSeed()) || getRandomFourDigit();
+  setArmedSeed(seed);
   display = seed;
 
   if (updateTimestamp) {
     markActivity();
   }
   render();
+}
+
+function clearReadySeed() {
+  trickReady = false;
+  setArmedSeed(null);
 }
 
 function checkIdleWhileOpen() {
@@ -104,6 +125,7 @@ function checkIdleWhileOpen() {
 }
 
 function handleAppLaunchOrResume(isResumingFromBackground = false) {
+  dateUsed = readStorage(DATE_USED_KEY) === "1";
   const last = getLastActive();
 
   if (!last) {
@@ -112,18 +134,19 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
   }
 
   const diff = Date.now() - parseInt(last, 10);
+  const shouldReopenArm = getReopenArm();
 
-  if (diff >= IDLE_LIMIT) {
-    // Ready after 15+ mins closed; keep timestamp untouched until user interacts
+  if (diff >= IDLE_LIMIT || shouldReopenArm) {
     armReadyDisplay(false, false);
   } else if (isResumingFromBackground && dateUsed) {
     armReadyDisplay(false, false);
-  } else if (!isResumingFromBackground && getSavedReadySeed() && !dateUsed) {
-    // If a 4-digit ready seed was already armed and app was reopened quickly, keep showing it
+  } else if (getArmedSeed() && !dateUsed) {
     trickReady = true;
     expression = "";
     justEvaluated = false;
-    display = getSavedReadySeed();
+    display = getArmedSeed();
+    render();
+  } else {
     render();
   }
 }
@@ -132,11 +155,10 @@ function handleNumber(num) {
   markActivity();
 
   if (justEvaluated || trickReady) {
+    clearReadySeed();
     expression = "";
     display = String(num);
     justEvaluated = false;
-    trickReady = false;
-    saveReadySeed(null);
     render();
     return;
   }
@@ -149,11 +171,10 @@ function handleDecimal() {
   markActivity();
 
   if (justEvaluated || trickReady) {
+    clearReadySeed();
     expression = "";
     display = "0.";
     justEvaluated = false;
-    trickReady = false;
-    saveReadySeed(null);
     render();
     return;
   }
@@ -166,8 +187,7 @@ function handleDecimal() {
 
 function handleDelete() {
   markActivity();
-  trickReady = false;
-  saveReadySeed(null);
+  clearReadySeed();
 
   if (justEvaluated) return;
 
@@ -177,8 +197,7 @@ function handleDelete() {
 
 function handleOperator(op) {
   markActivity();
-  trickReady = false;
-  saveReadySeed(null);
+  clearReadySeed();
 
   if (justEvaluated) {
     expression = `${display} ${op}`;
@@ -195,8 +214,7 @@ function handleOperator(op) {
 
 function handleClear() {
   markActivity();
-  trickReady = false;
-  saveReadySeed(null);
+  clearReadySeed();
 
   display = "0";
   expression = "";
@@ -206,8 +224,7 @@ function handleClear() {
 
 function handlePercent() {
   markActivity();
-  trickReady = false;
-  saveReadySeed(null);
+  clearReadySeed();
 
   const val = parseFloat(display);
   if (!Number.isNaN(val)) {
@@ -251,9 +268,8 @@ function calculate() {
   let result;
 
   if (!dateUsed && numberCount >= 5) {
-    dateUsed = true;
-    trickReady = false;
-    saveReadySeed(null);
+    setDateUsed(true);
+    clearReadySeed();
     result = getTodayForcedResult();
   } else {
     result = evaluateMath(fullExp);
@@ -300,9 +316,18 @@ document.querySelectorAll("[data-action]").forEach((btn) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     wasHidden = true;
+    if (dateUsed) {
+      setReopenArm(true);
+    }
   } else if (document.visibilityState === "visible" && wasHidden) {
     wasHidden = false;
     handleAppLaunchOrResume(true);
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  if (dateUsed) {
+    setReopenArm(true);
   }
 });
 
@@ -317,4 +342,3 @@ if ("serviceWorker" in navigator) {
 }
 
 handleAppLaunchOrResume(false);
-render();
