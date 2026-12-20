@@ -4,6 +4,7 @@ const LAST_ACTIVE_KEY = "lastAC";
 const READY_SEED_KEY = "armedSeed";
 const DATE_USED_KEY = "dateUsed";
 const REOPEN_ARM_KEY = "reopenArm";
+const SEED_DISMISSED_KEY = "seedDismissed";
 
 function getTodayForcedResult() {
   const today = new Date();
@@ -23,6 +24,7 @@ let display = "0";
 let expression = "";
 let justEvaluated = false;
 let dateUsed = false;
+let seedDismissed = false;
 let trickReady = false;
 let wasHidden = false;
 
@@ -71,6 +73,15 @@ function setDateUsed(used) {
   writeStorage(DATE_USED_KEY, dateUsed ? "1" : "0");
 }
 
+function setSeedDismissed(dismissed) {
+  seedDismissed = Boolean(dismissed);
+  writeStorage(SEED_DISMISSED_KEY, seedDismissed ? "1" : "0");
+}
+
+function getSeedDismissed() {
+  return readStorage(SEED_DISMISSED_KEY) === "1";
+}
+
 function getArmedSeed() {
   return readStorage(READY_SEED_KEY);
 }
@@ -89,6 +100,7 @@ function getReopenArm() {
 
 function armReadyDisplay(updateTimestamp = false, reuseSeed = false) {
   setDateUsed(false);
+  setSeedDismissed(false);
   setReopenArm(false);
   trickReady = true;
   expression = "";
@@ -104,9 +116,12 @@ function armReadyDisplay(updateTimestamp = false, reuseSeed = false) {
   render();
 }
 
-function clearReadySeed() {
+function clearReadySeed(dismiss = false) {
   trickReady = false;
   setArmedSeed(null);
+  if (dismiss) {
+    setSeedDismissed(true);
+  }
 }
 
 function checkIdleWhileOpen() {
@@ -126,6 +141,7 @@ function checkIdleWhileOpen() {
 
 function handleAppLaunchOrResume(isResumingFromBackground = false) {
   dateUsed = readStorage(DATE_USED_KEY) === "1";
+  seedDismissed = getSeedDismissed();
   const last = getLastActive();
 
   if (!last) {
@@ -136,10 +152,17 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
   const diff = Date.now() - parseInt(last, 10);
   const shouldReopenArm = getReopenArm();
 
-  if (diff >= IDLE_LIMIT || shouldReopenArm) {
+  if (diff >= IDLE_LIMIT) {
     armReadyDisplay(false, false);
-  } else if (isResumingFromBackground && dateUsed) {
+  } else if (dateUsed && (shouldReopenArm || isResumingFromBackground)) {
     armReadyDisplay(false, false);
+  } else if (seedDismissed && !dateUsed) {
+    trickReady = false;
+    setArmedSeed(null);
+    expression = "";
+    justEvaluated = false;
+    display = "0";
+    render();
   } else if (getArmedSeed() && !dateUsed) {
     trickReady = true;
     expression = "";
@@ -154,8 +177,7 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
 function handleNumber(num) {
   markActivity();
 
-  if (justEvaluated || trickReady) {
-    clearReadySeed();
+  if (justEvaluated) {
     expression = "";
     display = String(num);
     justEvaluated = false;
@@ -163,6 +185,7 @@ function handleNumber(num) {
     return;
   }
 
+  // Keep any armed 4-digit seed on screen so digits append like a normal calculator
   display = display === "0" ? String(num) : display + String(num);
   render();
 }
@@ -170,8 +193,7 @@ function handleNumber(num) {
 function handleDecimal() {
   markActivity();
 
-  if (justEvaluated || trickReady) {
-    clearReadySeed();
+  if (justEvaluated) {
     expression = "";
     display = "0.";
     justEvaluated = false;
@@ -187,17 +209,19 @@ function handleDecimal() {
 
 function handleDelete() {
   markActivity();
-  clearReadySeed();
 
   if (justEvaluated) return;
 
   display = display.length > 1 ? display.slice(0, -1) : "0";
+  if (display === "0") {
+    setArmedSeed(null);
+    trickReady = false;
+  }
   render();
 }
 
 function handleOperator(op) {
   markActivity();
-  clearReadySeed();
 
   if (justEvaluated) {
     expression = `${display} ${op}`;
@@ -214,7 +238,7 @@ function handleOperator(op) {
 
 function handleClear() {
   markActivity();
-  clearReadySeed();
+  clearReadySeed(true);
 
   display = "0";
   expression = "";
@@ -224,7 +248,6 @@ function handleClear() {
 
 function handlePercent() {
   markActivity();
-  clearReadySeed();
 
   const val = parseFloat(display);
   if (!Number.isNaN(val)) {
@@ -269,7 +292,8 @@ function calculate() {
 
   if (!dateUsed && numberCount >= 5) {
     setDateUsed(true);
-    clearReadySeed();
+    setSeedDismissed(false);
+    clearReadySeed(false);
     result = getTodayForcedResult();
   } else {
     result = evaluateMath(fullExp);
