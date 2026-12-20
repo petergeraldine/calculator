@@ -156,19 +156,9 @@ function handleAppLaunchOrResume(isResumingFromBackground = false) {
     armReadyDisplay(false, false);
   } else if (dateUsed && (shouldReopenArm || isResumingFromBackground)) {
     armReadyDisplay(false, false);
-  } else if (seedDismissed && !dateUsed) {
-    trickReady = false;
-    setArmedSeed(null);
-    expression = "";
-    justEvaluated = false;
-    display = "0";
-    render();
-  } else if (getArmedSeed() && !dateUsed) {
-    trickReady = true;
-    expression = "";
-    justEvaluated = false;
-    display = getArmedSeed();
-    render();
+  } else if (!dateUsed) {
+    // Trick is still ready to perform: show a 4-digit indicator on launch/reopen
+    armReadyDisplay(false, true);
   } else {
     render();
   }
