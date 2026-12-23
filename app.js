@@ -7,10 +7,26 @@ const REOPEN_ARM_KEY = "reopenArm";
 const SEED_DISMISSED_KEY = "seedDismissed";
 
 function getTodayForcedResult() {
-  const today = new Date();
-  const dd = String(today.getDate()).padStart(2, "0");
-  const mm = String(today.getMonth() + 1).padStart(2, "0");
-  const yy = String(today.getFullYear()).slice(-2);
+  const active =
+    typeof window !== "undefined" && typeof window.getCalculatorDate === "function"
+      ? window.getCalculatorDate()
+      : null;
+
+  let dd;
+  let mm;
+  let yy;
+
+  if (active && active.isoDate && /^\d{4}-\d{2}-\d{2}$/.test(active.isoDate)) {
+    const [yyyy, month, day] = active.isoDate.split("-");
+    dd = day;
+    mm = month;
+    yy = yyyy.slice(-2);
+  } else {
+    const today = new Date();
+    dd = String(today.getDate()).padStart(2, "0");
+    mm = String(today.getMonth() + 1).padStart(2, "0");
+    yy = String(today.getFullYear()).slice(-2);
+  }
 
   const raw = dd + mm + yy;
   return raw.replace(/^0/, "");
@@ -342,6 +358,12 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => {
   if (dateUsed) {
     setReopenArm(true);
+  }
+});
+
+window.addEventListener("calculator:datechange", () => {
+  if (!justEvaluated && expression === "") {
+    armReadyDisplay(false, true);
   }
 });
 
